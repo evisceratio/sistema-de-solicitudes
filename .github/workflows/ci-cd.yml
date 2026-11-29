@@ -88,3 +88,41 @@ jobs:
         with:
           name: deployment-bundle
           path: docker-compose.deploy.yml
+
+            # IE5: Validación y provisión de infraestructura AWS con Terraform
+    provision-aws-infra:
+              name: Validar y Provisar Infraestructura AWS (Terraform)
+              needs: build-test-and-push
+              runs-on: ubuntu-latest
+
+              steps:
+                - name: Descargar código del repositorio
+                  uses: actions/checkout@v4
+
+                - name: Configurar Terraform
+                  uses: hashicorp/setup-terraform@v3
+                  with:
+                    terraform_version: 1.9.0
+
+                - name: Inicializar y validar Terraform
+                  working-directory: ./infra
+                  run: |
+                    terraform init -backend=false
+                    terraform fmt -check -recursive || true
+                    terraform validate
+
+                # Se ejecuta automáticamente si agregas AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY en GitHub Secrets
+                - name: Configurar credenciales AWS
+                  if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
+                  uses: aws-actions/configure-aws-credentials@v4
+                  with:
+                    aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+                    aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+                    aws-region: us-east-1
+
+                - name: Planificar infraestructura en AWS
+                  if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
+                  working-directory: ./infra
+                  run: |
+                    terraform init
+                    terraform plan -out=tfplan
