@@ -36,10 +36,10 @@ jobs:
         working-directory: ./${{ matrix.service }}
         run: mvn clean compile -B
 
-      # 4. Ejecutar pruebas unitarias
+      # 4. Ejecutar pruebas unitarias sin depender de bases de datos
       - name: Ejecutar pruebas (${{ matrix.service }})
         working-directory: ./${{ matrix.service }}
-        run: mvn test -B
+        run: mvn test -B -Dtest="!*ApplicationTests" -Dsurefire.failIfNoSpecifiedTests=false
 
       # 5 y 6. Iniciar sesión en Docker Hub, construir imagen y publicarla
       - name: Iniciar sesión en Docker Hub

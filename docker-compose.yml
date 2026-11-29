@@ -1,25 +1,40 @@
 services:
+  # ==================== INFRAESTRUCTURA ====================
   postgres-auth:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: auth_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: ${POSTGRES_AUTH_DB:-auth_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
     ports:
       - "5433:5432"
     volumes:
       - auth_data:/var/lib/postgresql/data
+    networks:
+      - solicitudes-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_AUTH_DB:-auth_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   postgres-rutas:
     image: postgres:17-alpine
     environment:
-      POSTGRES_DB: rutas_db
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres123
+      POSTGRES_DB: ${POSTGRES_RUTAS_DB:-rutas_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
     ports:
       - "5434:5432"
     volumes:
       - rutas_data:/var/lib/postgresql/data
+    networks:
+      - solicitudes-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_RUTAS_DB:-rutas_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   mongo:
     image: mongo:7
@@ -27,17 +42,32 @@ services:
       - "27017:27017"
     volumes:
       - mongo_data:/data/db
+    networks:
+      - solicitudes-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
 
   oracle:
     image: gvenzl/oracle-free:23-slim
     environment:
-      ORACLE_PASSWORD: Oracle123
-      APP_USER: flota
-      APP_USER_PASSWORD: Flota123
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-Oracle123}
+      APP_USER: ${ORACLE_APP_USER:-flota}
+      APP_USER_PASSWORD: ${ORACLE_APP_USER_PASSWORD:-Flota123}
     ports:
       - "1521:1521"
     volumes:
       - oracle_data:/opt/oracle/oradata
+    networks:
+      - solicitudes-net
+    healthcheck:
+      test: ["CMD", "healthcheck.sh"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 60s
 
   rabbitmq:
     image: rabbitmq:4-management
@@ -46,6 +76,98 @@ services:
       - "15672:15672"
     volumes:
       - rabbit_data:/var/lib/rabbitmq
+    networks:
+      - solicitudes-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ==================== MICROSERVICIOS ====================
+  ms-auth:
+    build:
+      context: ./auth
+      dockerfile: Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-auth:5432/${POSTGRES_AUTH_DB:-auth_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+      JWT_SECRET: ${JWT_SECRET:-clave-demo-local-no-usar-produccion-1234567890}
+    depends_on:
+      postgres-auth:
+        condition: service_healthy
+    networks:
+      - solicitudes-net
+    restart: unless-stopped
+
+  ms-rutas:
+    build:
+      context: ./rutas
+      dockerfile: Dockerfile
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-rutas:5432/${POSTGRES_RUTAS_DB:-rutas_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+    depends_on:
+      postgres-rutas:
+        condition: service_healthy
+    networks:
+      - solicitudes-net
+    restart: unless-stopped
+
+  ms-solicitudes:
+    build:
+      context: ./solicitudes
+      dockerfile: Dockerfile
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_MONGODB_URI: mongodb://mongo:27017/${MONGO_DB:-solicitudes-db}
+      SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/${MONGO_DB:-solicitudes-db}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+    depends_on:
+      mongo:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - solicitudes-net
+    restart: unless-stopped
+
+  ms-flota:
+    build:
+      context: ./flota
+      dockerfile: Dockerfile
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
+      SPRING_DATASOURCE_USERNAME: ${ORACLE_APP_USER:-flota}
+      SPRING_DATASOURCE_PASSWORD: ${ORACLE_APP_USER_PASSWORD:-Flota123}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+    depends_on:
+      oracle:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - solicitudes-net
+    restart: unless-stopped
+
+networks:
+  solicitudes-net:
+    driver: bridge
 
 volumes:
   auth_data:
