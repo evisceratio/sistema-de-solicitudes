@@ -1,0 +1,68 @@
+version: "3.8"
+
+services:
+  ms-auth:
+    image: dethvik/ms-auth:latest
+    ports:
+      - "8081:8081"
+    environment:
+      SPRING_DATASOURCE_URL: ${AUTH_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${AUTH_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${AUTH_DB_PASS}
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-flota:
+    image: dethvik/ms-flota:latest
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: ${FLOTA_DB_URL}
+      SPRING_DATASOURCE_USERNAME: ${FLOTA_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${FLOTA_DB_PASS}
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-rutas:
+    image: dethvik/ms-rutas:latest
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATA_MONGODB_URI: ${RUTAS_MONGO_URI}
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  ms-solicitudes:
+    image: dethvik/ms-solicitudes:latest
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_RABBITMQ_HOST: ${RABBITMQ_HOST}
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS}
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+
+  # Incluye aquí también tus servicios de bases de datos/RabbitMQ de tu docker-compose.yml
+  # conectándolos a "networks: [swarm-net]" y con "deploy: placement: constraints: [node.role == manager]"
+
+networks:
+  swarm-net:
+    driver: overlay
+    attachable: true

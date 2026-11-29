@@ -17,3 +17,8 @@ output "api_gateway_endpoint" {
   description = "Endpoint público de API Gateway (POST /eventos)"
   value       = "${aws_apigatewayv2_api.api_entrada.api_endpoint}/eventos"
 }
+
+output "ec2_swarm_worker_public_ip" {
+  description = "IP pública del nodo Worker de Docker Swarm"
+  value       = aws_instance.swarm_worker.public_ip
+}

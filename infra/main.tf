@@ -25,7 +25,7 @@ variable "aws_region" {
 variable "instance_type" {
   description = "Tipo de instancia EC2"
   type        = string
-  default     = "t3.micro"
+  default     = "t3.medium"
 }
 
 data "aws_caller_identity" "current" {}
@@ -91,11 +91,20 @@ resource "aws_security_group" "swarm_sg" {
     cidr_blocks = ["0.0.0.0/0"]
   }
 
+  # Reemplaza el bloque ingress 7946 anterior por TCP + UDP para comunicación entre nodos
   ingress {
-    description = "Docker Swarm node communication"
+    description = "Docker Swarm node communication TCP/UDP"
     from_port   = 7946
     to_port     = 7946
     protocol    = "tcp"
+    cidr_blocks = ["0.0.0.0/0"]
+  }
+
+  ingress {
+    description = "Docker Swarm node communication UDP"
+    from_port   = 7946
+    to_port     = 7946
+    protocol    = "udp"
     cidr_blocks = ["0.0.0.0/0"]
   }
 
@@ -115,25 +124,49 @@ resource "aws_security_group" "swarm_sg" {
   }
 }
 
+# Nodo Manager de Docker Swarm
 resource "aws_instance" "swarm_manager" {
   ami                    = data.aws_ami.ubuntu.id
   instance_type          = var.instance_type
+  key_name               = "vockey"
   vpc_security_group_ids = [aws_security_group.swarm_sg.id]
   iam_instance_profile   = "LabInstanceProfile"
 
-  # Instala Docker e inicializa Docker Swarm automáticamente al encender
   user_data = <<-EOF
               #!/bin/bash
+              fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
               apt-get update -y
               apt-get install -y docker.io awscli
               systemctl enable --now docker
               usermod -aG docker ubuntu
-              PUBLIC_IP=$(curl -s http://169.254.169.254/latest/meta-data/public-ipv4)
-              docker swarm init --advertise-addr $PUBLIC_IP
+              PRIVATE_IP=$(hostname -I | awk '{print $1}')
+              docker swarm init --advertise-addr $PRIVATE_IP
               EOF
 
   tags = {
     Name = "solicitudes-swarm-manager"
+  }
+}
+
+# Nodo Worker de Docker Swarm
+resource "aws_instance" "swarm_worker" {
+  ami                    = data.aws_ami.ubuntu.id
+  instance_type          = var.instance_type
+  key_name               = "vockey"
+  vpc_security_group_ids = [aws_security_group.swarm_sg.id]
+  iam_instance_profile   = "LabInstanceProfile"
+
+  user_data = <<-EOF
+              #!/bin/bash
+              fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile
+              apt-get update -y
+              apt-get install -y docker.io awscli
+              systemctl enable --now docker
+              usermod -aG docker ubuntu
+              EOF
+
+  tags = {
+    Name = "solicitudes-swarm-worker"
   }
 }
 
