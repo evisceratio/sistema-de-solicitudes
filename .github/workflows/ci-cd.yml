@@ -1,0 +1,90 @@
+name: CI/CD Microservicios
+
+# 1. Detectar el cambio al hacer push o pull request en main
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
+
+jobs:
+  build-test-and-push:
+    name: Build, Test & Docker (${{ matrix.service }})
+    runs-on: ubuntu-latest
+
+    # Ejecuta los pasos para cada uno de los 4 microservicios
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [ auth, flota, rutas, solicitudes ]
+
+    steps:
+      # 2. Preparar el entorno (código fuente + Java 21 + caché de Maven)
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+          cache-dependency-path: ${{ matrix.service }}/pom.xml
+
+      # 3. Construir el microservicio
+      - name: Compilar microservicio (${{ matrix.service }})
+        working-directory: ./${{ matrix.service }}
+        run: mvn clean compile -B
+
+      # 4. Ejecutar pruebas unitarias
+      - name: Ejecutar pruebas (${{ matrix.service }})
+        working-directory: ./${{ matrix.service }}
+        run: mvn test -B
+
+      # 5 y 6. Iniciar sesión en Docker Hub, construir imagen y publicarla
+      - name: Iniciar sesión en Docker Hub
+        if: github.event_name == 'push'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Construir y publicar imagen Docker (ms-${{ matrix.service }})
+        if: github.event_name == 'push'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          file: ./${{ matrix.service }}/Dockerfile
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-${{ matrix.service }}:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/ms-${{ matrix.service }}:${{ github.sha }}
+
+      # 8. Informar resultado por servicio en el resumen de GitHub Actions
+      - name: Reportar estado del servicio
+        if: always()
+        run: |
+          echo "### Microservicio: ms-${{ matrix.service }}" >> $GITHUB_STEP_SUMMARY
+          echo "- Estado del job: **${{ job.status }}**" >> $GITHUB_STEP_SUMMARY
+
+  # 7. Preparar el despliegue automatizado (genera el compose listo para producción)
+  prepare-deploy:
+    name: Preparar Despliegue Automatizado
+    needs: build-test-and-push
+    if: github.event_name == 'push' && success()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar código del repositorio
+        uses: actions/checkout@v4
+
+      - name: Generar docker-compose.deploy.yml con imágenes publicadas
+        run: |
+          sed -e "s|build:|image: ${{ secrets.DOCKERHUB_USERNAME }}/placeholder|g" docker-compose.yml > docker-compose.deploy.yml
+          echo "Artefacto de despliegue preparado para el commit ${{ github.sha }}"
+
+      - name: Guardar artefacto de despliegue
+        uses: actions/upload-artifact@v4
+        with:
+          name: deployment-bundle
+          path: docker-compose.deploy.yml
