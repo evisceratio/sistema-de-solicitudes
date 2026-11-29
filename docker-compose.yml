@@ -1,5 +1,7 @@
+version: "3.8"
+
 services:
-  # ==================== INFRAESTRUCTURA ====================
+  # ==================== BASES DE DATOS Y MENSAJERÍA (EN MANAGER) ====================
   postgres-auth:
     image: postgres:17-alpine
     environment:
@@ -12,11 +14,10 @@ services:
       - auth_data:/var/lib/postgresql/data
     networks:
       - solicitudes-net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_AUTH_DB:-auth_db}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
 
   postgres-rutas:
     image: postgres:17-alpine
@@ -30,11 +31,10 @@ services:
       - rutas_data:/var/lib/postgresql/data
     networks:
       - solicitudes-net
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_RUTAS_DB:-rutas_db}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
 
   mongo:
     image: mongo:7
@@ -44,11 +44,10 @@ services:
       - mongo_data:/data/db
     networks:
       - solicitudes-net
-    healthcheck:
-      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
 
   oracle:
     image: gvenzl/oracle-free:23-slim
@@ -62,12 +61,10 @@ services:
       - oracle_data:/opt/oracle/oradata
     networks:
       - solicitudes-net
-    healthcheck:
-      test: ["CMD", "healthcheck.sh"]
-      interval: 15s
-      timeout: 10s
-      retries: 15
-      start_period: 60s
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
 
   rabbitmq:
     image: rabbitmq:4-management
@@ -78,17 +75,14 @@ services:
       - rabbit_data:/var/lib/rabbitmq
     networks:
       - solicitudes-net
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
 
-  # ==================== MICROSERVICIOS ====================
+  # ==================== MICROSERVICIOS EN DOCKER SWARM ====================
   ms-auth:
-    build:
-      context: ./auth
-      dockerfile: Dockerfile
+    image: dethvik/ms-auth:latest
     ports:
       - "8081:8081"
     environment:
@@ -96,34 +90,32 @@ services:
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
       JWT_SECRET: ${JWT_SECRET:-clave-demo-local-no-usar-produccion-1234567890}
-    depends_on:
-      postgres-auth:
-        condition: service_healthy
     networks:
       - solicitudes-net
-    restart: unless-stopped
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
 
   ms-rutas:
-    build:
-      context: ./rutas
-      dockerfile: Dockerfile
+    image: dethvik/ms-rutas:latest
     ports:
       - "8082:8082"
     environment:
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-rutas:5432/${POSTGRES_RUTAS_DB:-rutas_db}
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
       SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
-    depends_on:
-      postgres-rutas:
-        condition: service_healthy
     networks:
       - solicitudes-net
-    restart: unless-stopped
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
 
   ms-solicitudes:
-    build:
-      context: ./solicitudes
-      dockerfile: Dockerfile
+    image: dethvik/ms-solicitudes:latest
     ports:
       - "8083:8083"
     environment:
@@ -133,19 +125,16 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
-    depends_on:
-      mongo:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
     networks:
       - solicitudes-net
-    restart: unless-stopped
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
 
   ms-flota:
-    build:
-      context: ./flota
-      dockerfile: Dockerfile
+    image: dethvik/ms-flota:latest
     ports:
       - "8084:8084"
     environment:
@@ -156,18 +145,18 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
-    depends_on:
-      oracle:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
     networks:
       - solicitudes-net
-    restart: unless-stopped
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 15s
 
 networks:
   solicitudes-net:
-    driver: bridge
+    driver: overlay
+    attachable: true
 
 volumes:
   auth_data:
