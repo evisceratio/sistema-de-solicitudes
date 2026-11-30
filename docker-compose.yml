@@ -125,6 +125,8 @@ services:
       SPRING_RABBITMQ_PORT: 5672
       SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
       SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+      AWS_REGION: ${AWS_REGION:-us-east-1}
+      AWS_SQS_QUEUE_URL: ${AWS_SQS_QUEUE_URL:-}
     networks:
       - solicitudes-net
     deploy:
@@ -164,3 +166,4 @@ volumes:
   mongo_data:
   oracle_data:
   rabbit_data:
+

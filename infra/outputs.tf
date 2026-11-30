@@ -22,3 +22,5 @@ output "ec2_swarm_worker_public_ip" {
   description = "IP pública del nodo Worker de Docker Swarm"
   value       = aws_instance.swarm_worker.public_ip
 }
+
+

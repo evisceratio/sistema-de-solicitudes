@@ -27,4 +27,6 @@ public class SolicitudModel {
     private String direccion;
 
     private String estado;
+
+    private String detalleProcesamiento;
 }

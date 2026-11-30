@@ -173,10 +173,27 @@ resource "aws_instance" "swarm_worker" {
 # ==============================================================================
 # AMAZON SQS + AWS LAMBDA + AMAZON API GATEWAY: Flujo asíncrono y entrada HTTP
 # ==============================================================================
+resource "aws_sqs_queue" "solicitudes_dlq" {
+  name                      = "solicitudes-eventos-dlq"
+  message_retention_seconds = 1209600 # 14 días
+}
+
 resource "aws_sqs_queue" "solicitudes_queue" {
   name                       = "solicitudes-eventos-queue"
   visibility_timeout_seconds = 30
+
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.solicitudes_dlq.arn
+    maxReceiveCount     = 3
+  })
 }
+
+# Comentado en Fase 7 para que ms-solicitudes procese los mensajes de esta cola
+# resource "aws_lambda_event_source_mapping" "sqs_trigger" {
+#   event_source_arn = aws_sqs_queue.solicitudes_queue.arn
+#   function_name    = aws_lambda_function.procesador_eventos.arn
+#   batch_size       = 5
+# }
 
 data "archive_file" "lambda_zip" {
   type        = "zip"

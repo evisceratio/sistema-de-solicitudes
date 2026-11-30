@@ -1,6 +1,6 @@
 package com.ms.solicitudes.service;
 
-
+import com.ms.solicitudes.messaging.SolicitudEventProducer;
 import com.ms.solicitudes.model.SolicitudModel;
 import com.ms.solicitudes.repository.SolicitudRepository;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +15,7 @@ import java.util.List;
 public class SolicitudService {
 
     private final SolicitudRepository repository;
+    private final SolicitudEventProducer eventProducer;
 
     public List<SolicitudModel> listar() {
         return repository.findAll();
@@ -30,13 +31,14 @@ public class SolicitudService {
     public SolicitudModel crear(SolicitudModel solicitud) {
         solicitud.setId(null);
         solicitud.setEstado("PENDIENTE");
+        solicitud.setDetalleProcesamiento("En cola SQS pendiente de confirmacion");
 
-        return repository.save(solicitud);
+        SolicitudModel guardada = repository.save(solicitud);
+        eventProducer.publicarSolicitudCreada(guardada);
+        return guardada;
     }
 
-    public SolicitudModel actualizar(
-            String id, SolicitudModel datos
-    ) {
+    public SolicitudModel actualizar(String id, SolicitudModel datos) {
         SolicitudModel actual = buscar(id);
 
         actual.setVecinoId(datos.getVecinoId());
