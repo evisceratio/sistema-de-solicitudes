@@ -210,11 +210,11 @@ resource "aws_lambda_function" "procesador_eventos" {
   source_code_hash = data.archive_file.lambda_zip.output_base64sha256
 }
 
-resource "aws_lambda_event_source_mapping" "sqs_trigger" {
-  event_source_arn = aws_sqs_queue.solicitudes_queue.arn
-  function_name    = aws_lambda_function.procesador_eventos.arn
-  batch_size       = 5
-}
+#resource "aws_lambda_event_source_mapping" "sqs_trigger" {
+  #event_source_arn = aws_sqs_queue.solicitudes_queue.arn
+  #function_name    = aws_lambda_function.procesador_eventos.arn
+  #batch_size       = 5
+#}
 
 resource "aws_apigatewayv2_api" "api_entrada" {
   name          = "solicitudes-api-gateway"

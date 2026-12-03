@@ -1,0 +1,74 @@
+﻿services:
+  localstack:
+    image: localstack/localstack:latest
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: sqs
+      DEFAULT_REGION: us-east-1
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+  mongo:
+    image: mongo:7.0
+    environment:
+      MONGO_INITDB_DATABASE: solicitudes-db
+    volumes:
+      - mongo_data:/data/db
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+  ms-auth:
+    image: dethvik/ms-auth:latest
+    ports:
+      - "8081:8081"
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+  ms-flota:
+    image: dethvik/ms-flota:latest
+    ports:
+      - "8082:8082"
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+  ms-rutas:
+    image: dethvik/ms-rutas:latest
+    ports:
+      - "8083:8083"
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+  ms-solicitudes:
+    image: dethvik/ms-solicitudes:latest
+    ports:
+      - "8084:8084"
+    environment:
+      SERVER_PORT: 8084
+      SPRING_MONGODB_URI: mongodb://mongo:27017/solicitudes-db
+      SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/solicitudes-db
+      AWS_REGION: us-east-1
+      AWS_SQS_ENDPOINT: http://localstack:4566
+      AWS_SQS_QUEUE_URL: http://localstack:4566/000000000000/solicitudes-eventos-queue
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+
+networks:
+  swarm-net:
+    driver: overlay
+    attachable: true
+
+volumes:
+  mongo_data:
