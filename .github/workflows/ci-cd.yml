@@ -1,6 +1,5 @@
 name: CI/CD Microservicios
 
-# 1. Detectar el cambio al hacer push o pull request en main
 on:
   push:
     branches: [ "main", "master" ]
@@ -12,15 +11,13 @@ jobs:
     name: Build, Test & Docker (${{ matrix.service }})
     runs-on: ubuntu-latest
 
-    # Ejecuta los pasos para cada uno de los 4 microservicios
     strategy:
       fail-fast: false
       matrix:
         service: [ auth, flota, rutas, solicitudes ]
 
     steps:
-      # 2. Preparar el entorno (código fuente + Java 21 + caché de Maven)
-      - name: Descargar código del repositorio
+      - name: Descargar codigo del repositorio
         uses: actions/checkout@v4
 
       - name: Configurar Java 21
@@ -31,18 +28,15 @@ jobs:
           cache: 'maven'
           cache-dependency-path: ${{ matrix.service }}/pom.xml
 
-      # 3. Construir el microservicio
       - name: Compilar microservicio (${{ matrix.service }})
         working-directory: ./${{ matrix.service }}
         run: mvn clean compile -B
 
-      # 4. Ejecutar pruebas unitarias sin depender de bases de datos
       - name: Ejecutar pruebas (${{ matrix.service }})
         working-directory: ./${{ matrix.service }}
         run: mvn test -B -Dtest="!*ApplicationTests" -Dsurefire.failIfNoSpecifiedTests=false
 
-      # 5 y 6. Iniciar sesión en Docker Hub, construir imagen y publicarla
-      - name: Iniciar sesión en Docker Hub
+      - name: Iniciar sesion en Docker Hub
         if: github.event_name == 'push'
         uses: docker/login-action@v3
         with:
@@ -60,14 +54,12 @@ jobs:
             ${{ secrets.DOCKERHUB_USERNAME }}/ms-${{ matrix.service }}:latest
             ${{ secrets.DOCKERHUB_USERNAME }}/ms-${{ matrix.service }}:${{ github.sha }}
 
-      # 8. Informar resultado por servicio en el resumen de GitHub Actions
       - name: Reportar estado del servicio
         if: always()
         run: |
           echo "### Microservicio: ms-${{ matrix.service }}" >> $GITHUB_STEP_SUMMARY
           echo "- Estado del job: **${{ job.status }}**" >> $GITHUB_STEP_SUMMARY
 
-  # 7. Preparar el despliegue automatizado (genera el compose listo para producción)
   prepare-deploy:
     name: Preparar Despliegue Automatizado
     needs: build-test-and-push
@@ -75,10 +67,10 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Descargar código del repositorio
+      - name: Descargar codigo del repositorio
         uses: actions/checkout@v4
 
-      - name: Generar docker-compose.deploy.yml con imágenes publicadas
+      - name: Generar docker-compose.deploy.yml con imagenes publicadas
         run: |
           sed -e "s|build:|image: ${{ secrets.DOCKERHUB_USERNAME }}/placeholder|g" docker-compose.yml > docker-compose.deploy.yml
           echo "Artefacto de despliegue preparado para el commit ${{ github.sha }}"
@@ -89,40 +81,38 @@ jobs:
           name: deployment-bundle
           path: docker-compose.deploy.yml
 
-            # IE5: Validación y provisión de infraestructura AWS con Terraform
-    provision-aws-infra:
-              name: Validar y Provisar Infraestructura AWS (Terraform)
-              needs: build-test-and-push
-              runs-on: ubuntu-latest
+  provision-aws-infra:
+    name: Validar Infraestructura AWS (Terraform)
+    needs: build-test-and-push
+    runs-on: ubuntu-latest
 
-              steps:
-                - name: Descargar código del repositorio
-                  uses: actions/checkout@v4
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
 
-                - name: Configurar Terraform
-                  uses: hashicorp/setup-terraform@v3
-                  with:
-                    terraform_version: 1.9.0
+      - name: Configurar Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.9.0
 
-                - name: Inicializar y validar Terraform
-                  working-directory: ./infra
-                  run: |
-                    terraform init -backend=false
-                    terraform fmt -check -recursive || true
-                    terraform validate
+      - name: Inicializar y validar Terraform
+        working-directory: ./infra
+        run: |
+          terraform init -backend=false
+          terraform fmt -check -recursive || true
+          terraform validate
 
-                # Se ejecuta automáticamente si agregas AWS_ACCESS_KEY_ID y AWS_SECRET_ACCESS_KEY en GitHub Secrets
-                - name: Configurar credenciales AWS
-                  if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
-                  uses: aws-actions/configure-aws-credentials@v4
-                  with:
-                    aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-                    aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-                    aws-region: us-east-1
+      - name: Configurar credenciales AWS
+        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
 
-                - name: Planificar infraestructura en AWS
-                  if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
-                  working-directory: ./infra
-                  run: |
-                    terraform init
-                    terraform plan -out=tfplan
+      - name: Planificar infraestructura en AWS
+        if: ${{ secrets.AWS_ACCESS_KEY_ID != '' && github.event_name == 'push' }}
+        working-directory: ./infra
+        run: |
+          terraform init
+          terraform plan -out=tfplan
