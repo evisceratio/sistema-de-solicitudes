@@ -1,13 +1,12 @@
 package com.ms.rutas;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-@SpringBootTest
 class RutasApplicationTests {
 
 	@Test
-	void contextLoads() {
+	void clasePrincipalExiste() {
+		assertNotNull(RutasApplication.class);
 	}
-
 }

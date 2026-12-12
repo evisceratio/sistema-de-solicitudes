@@ -72,7 +72,7 @@ resource "aws_security_group" "swarm_sg" {
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.admin_cidr]
   }
 
   ingress {
@@ -84,36 +84,35 @@ resource "aws_security_group" "swarm_sg" {
   }
 
   ingress {
-    description = "Docker Swarm cluster management"
+    description = "Docker Swarm cluster management (solo nodos internos)"
     from_port   = 2377
     to_port     = 2377
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
 
-  # Reemplaza el bloque ingress 7946 anterior por TCP + UDP para comunicación entre nodos
   ingress {
-    description = "Docker Swarm node communication TCP/UDP"
+    description = "Docker Swarm node communication TCP (solo nodos internos)"
     from_port   = 7946
     to_port     = 7946
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
 
   ingress {
-    description = "Docker Swarm node communication UDP"
+    description = "Docker Swarm node communication UDP (solo nodos internos)"
     from_port   = 7946
     to_port     = 7946
     protocol    = "udp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
 
   ingress {
-    description = "Docker Swarm overlay network"
+    description = "Docker Swarm overlay network (solo nodos internos)"
     from_port   = 4789
     to_port     = 4789
     protocol    = "udp"
-    cidr_blocks = ["0.0.0.0/0"]
+    self        = true
   }
 
   egress {
@@ -246,4 +245,10 @@ resource "aws_lambda_permission" "apigw_invoke" {
   function_name = aws_lambda_function.procesador_eventos.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.api_entrada.execution_arn}/*/*"
+}
+
+variable "admin_cidr" {
+  description = "Rango CIDR autorizado para administración por SSH (ej. tu IP pública /32)"
+  type        = string
+  default     = "0.0.0.0/0"
 }

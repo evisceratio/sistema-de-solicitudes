@@ -6,32 +6,46 @@ resource "aws_apigatewayv2_integration" "ms_auth_proxy" {
   integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8081/api/auth/{proxy}"
 }
 
-resource "aws_apigatewayv2_integration" "ms_flota_proxy" {
+resource "aws_apigatewayv2_integration" "ms_rutas_root_proxy" {
   api_id             = aws_apigatewayv2_api.api_entrada.id
   integration_type   = "HTTP_PROXY"
   integration_method = "ANY"
-  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8082/api/flota/{proxy}"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8082/api/rutas"
 }
 
 resource "aws_apigatewayv2_integration" "ms_rutas_proxy" {
   api_id             = aws_apigatewayv2_api.api_entrada.id
   integration_type   = "HTTP_PROXY"
   integration_method = "ANY"
-  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8083/api/rutas/{proxy}"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8082/api/rutas/{proxy}"
 }
 
 resource "aws_apigatewayv2_integration" "ms_solicitudes_root_proxy" {
   api_id             = aws_apigatewayv2_api.api_entrada.id
   integration_type   = "HTTP_PROXY"
   integration_method = "ANY"
-  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8084/api/solicitudes"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8083/api/solicitudes"
 }
 
 resource "aws_apigatewayv2_integration" "ms_solicitudes_proxy" {
   api_id             = aws_apigatewayv2_api.api_entrada.id
   integration_type   = "HTTP_PROXY"
   integration_method = "ANY"
-  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8084/api/solicitudes/{proxy}"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8083/api/solicitudes/{proxy}"
+}
+
+resource "aws_apigatewayv2_integration" "ms_flota_root_proxy" {
+  api_id             = aws_apigatewayv2_api.api_entrada.id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8084/api/flota"
+}
+
+resource "aws_apigatewayv2_integration" "ms_flota_proxy" {
+  api_id             = aws_apigatewayv2_api.api_entrada.id
+  integration_type   = "HTTP_PROXY"
+  integration_method = "ANY"
+  integration_uri    = "http://${aws_instance.swarm_manager.public_ip}:8084/api/flota/{proxy}"
 }
 
 # Rutas unificadas en API Gateway
@@ -41,10 +55,10 @@ resource "aws_apigatewayv2_route" "ruta_auth" {
   target    = "integrations/${aws_apigatewayv2_integration.ms_auth_proxy.id}"
 }
 
-resource "aws_apigatewayv2_route" "ruta_flota" {
+resource "aws_apigatewayv2_route" "ruta_rutas_root" {
   api_id    = aws_apigatewayv2_api.api_entrada.id
-  route_key = "ANY /api/flota/{proxy+}"
-  target    = "integrations/${aws_apigatewayv2_integration.ms_flota_proxy.id}"
+  route_key = "ANY /api/rutas"
+  target    = "integrations/${aws_apigatewayv2_integration.ms_rutas_root_proxy.id}"
 }
 
 resource "aws_apigatewayv2_route" "ruta_rutas" {
@@ -63,6 +77,18 @@ resource "aws_apigatewayv2_route" "ruta_solicitudes_subrutas" {
   api_id    = aws_apigatewayv2_api.api_entrada.id
   route_key = "ANY /api/solicitudes/{proxy+}"
   target    = "integrations/${aws_apigatewayv2_integration.ms_solicitudes_proxy.id}"
+}
+
+resource "aws_apigatewayv2_route" "ruta_flota_root" {
+  api_id    = aws_apigatewayv2_api.api_entrada.id
+  route_key = "ANY /api/flota"
+  target    = "integrations/${aws_apigatewayv2_integration.ms_flota_root_proxy.id}"
+}
+
+resource "aws_apigatewayv2_route" "ruta_flota" {
+  api_id    = aws_apigatewayv2_api.api_entrada.id
+  route_key = "ANY /api/flota/{proxy+}"
+  target    = "integrations/${aws_apigatewayv2_integration.ms_flota_proxy.id}"
 }
 
 # Control de acceso externo: Stage /v1 con Rate Limiting (20 req/s, burst 40)

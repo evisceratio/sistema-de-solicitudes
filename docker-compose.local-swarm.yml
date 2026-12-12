@@ -1,4 +1,5 @@
 ﻿services:
+  # ==================== SIMULACIÓN CLOUD LOCAL (SQS) ====================
   localstack:
     image: localstack/localstack:latest
     ports:
@@ -10,53 +11,136 @@
       - swarm-net
     deploy:
       replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  # ==================== BASES DE DATOS Y MENSAJERÍA (NODO MANAGER) ====================
+  postgres-auth:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_AUTH_DB:-auth_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+    volumes:
+      - auth_data:/var/lib/postgresql/data
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  postgres-rutas:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_RUTAS_DB:-rutas_db}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+    volumes:
+      - rutas_data:/var/lib/postgresql/data
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
 
   mongo:
     image: mongo:7.0
     environment:
-      MONGO_INITDB_DATABASE: solicitudes-db
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-solicitudes-db}
     volumes:
       - mongo_data:/data/db
     networks:
       - swarm-net
     deploy:
       replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
 
+  oracle:
+    image: gvenzl/oracle-free:23-slim
+    environment:
+      ORACLE_PASSWORD: ${ORACLE_PASSWORD:-Oracle123}
+      APP_USER: ${ORACLE_APP_USER:-flota}
+      APP_USER_PASSWORD: ${ORACLE_APP_USER_PASSWORD:-Flota123}
+    volumes:
+      - oracle_data:/opt/oracle/oradata
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASS:-guest}
+    volumes:
+      - rabbit_data:/var/lib/rabbitmq
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+
+  # ==================== MICROSERVICIOS DISTRIBUIDOS ====================
   ms-auth:
     image: dethvik/ms-auth:latest
     ports:
       - "8081:8081"
+    environment:
+      SERVER_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-auth:5432/${POSTGRES_AUTH_DB:-auth_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
+      JWT_SECRET: ${JWT_SECRET:-clave-demo-local-no-usar-produccion-1234567890}
     networks:
       - swarm-net
     deploy:
       replicas: 1
-
-  ms-flota:
-    image: dethvik/ms-flota:latest
-    ports:
-      - "8082:8082"
-    networks:
-      - swarm-net
-    deploy:
-      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
 
   ms-rutas:
     image: dethvik/ms-rutas:latest
     ports:
-      - "8083:8083"
+      - "8082:8082"
+    environment:
+      SERVER_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres-rutas:5432/${POSTGRES_RUTAS_DB:-rutas_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-postgres}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-postgres123}
     networks:
       - swarm-net
     deploy:
       replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
 
   ms-solicitudes:
     image: dethvik/ms-solicitudes:latest
     ports:
-      - "8084:8084"
+      - "8083:8083"
     environment:
-      SERVER_PORT: 8084
-      SPRING_MONGODB_URI: mongodb://mongo:27017/solicitudes-db
-      SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/solicitudes-db
+      SERVER_PORT: 8083
+      SPRING_MONGODB_URI: mongodb://mongo:27017/${MONGO_DB:-solicitudes-db}
+      SPRING_DATA_MONGODB_URI: mongodb://mongo:27017/${MONGO_DB:-solicitudes-db}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
       AWS_REGION: us-east-1
       AWS_SQS_ENDPOINT: http://localstack:4566
       AWS_SQS_QUEUE_URL: http://localstack:4566/000000000000/solicitudes-eventos-queue
@@ -64,6 +148,30 @@
       - swarm-net
     deploy:
       replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 10s
+
+  ms-flota:
+    image: dethvik/ms-flota:latest
+    ports:
+      - "8084:8084"
+    environment:
+      SERVER_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:oracle:thin:@//oracle:1521/FREEPDB1
+      SPRING_DATASOURCE_USERNAME: ${ORACLE_APP_USER:-flota}
+      SPRING_DATASOURCE_PASSWORD: ${ORACLE_APP_USER_PASSWORD:-Flota123}
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-guest}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASS:-guest}
+    networks:
+      - swarm-net
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: on-failure
+        delay: 15s
 
 networks:
   swarm-net:
@@ -71,4 +179,8 @@ networks:
     attachable: true
 
 volumes:
+  auth_data:
+  rutas_data:
   mongo_data:
+  oracle_data:
+  rabbit_data:

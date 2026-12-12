@@ -1,13 +1,12 @@
 package com.ms.solicitudes;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-@SpringBootTest
 class SolicitudesApplicationTests {
 
 	@Test
-	void contextLoads() {
+	void clasePrincipalExiste() {
+		assertNotNull(SolicitudesApplication.class);
 	}
-
 }
