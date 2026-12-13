@@ -1,4 +1,4 @@
-terraform {
+﻿terraform {
   required_version = ">= 1.5.0"
   required_providers {
     aws = {
@@ -17,7 +17,7 @@ provider "aws" {
 }
 
 variable "aws_region" {
-  description = "Región de AWS donde se desplegará la infraestructura"
+  description = "RegiÃ³n de AWS donde se desplegarÃ¡ la infraestructura"
   type        = string
   default     = "us-east-1"
 }
@@ -28,6 +28,12 @@ variable "instance_type" {
   default     = "t3.medium"
 }
 
+variable "admin_cidr" {
+  description = "Rango CIDR autorizado para administraciÃ³n por SSH (IP pÃºblica del administrador /32)"
+  type        = string
+  default     = "186.40.211.119/32"
+}
+
 data "aws_caller_identity" "current" {}
 
 locals {
@@ -35,7 +41,7 @@ locals {
   lab_role_arn = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/LabRole"
 }
 
-# Obtener automáticamente la AMI más reciente de Ubuntu 22.04 LTS
+# Obtener automÃ¡ticamente la AMI mÃ¡s reciente de Ubuntu 22.04 LTS
 data "aws_ami" "ubuntu" {
   most_recent = true
   owners      = ["099720109477"] # Canonical
@@ -47,7 +53,7 @@ data "aws_ami" "ubuntu" {
 }
 
 # ==============================================================================
-# 5.2. AMAZON ECR: Repositorios para las imágenes de los 4 microservicios
+# 5.2. AMAZON ECR: Repositorios para las imÃ¡genes de los 4 microservicios
 # ==============================================================================
 resource "aws_ecr_repository" "microservicios" {
   for_each             = toset(["ms-auth", "ms-flota", "ms-rutas", "ms-solicitudes"])
@@ -61,14 +67,14 @@ resource "aws_ecr_repository" "microservicios" {
 }
 
 # ==============================================================================
-# 5.3. AMAZON EC2 + DOCKER SWARM: Red, Security Group e Instancia Manager
+# 5.3. AMAZON EC2 + DOCKER SWARM: Red, Security Group e Instancias
 # ==============================================================================
 resource "aws_security_group" "swarm_sg" {
   name        = "solicitudes-swarm-sg"
   description = "Puertos para SSH, APIs de microservicios y cluster Docker Swarm"
 
   ingress {
-    description = "SSH"
+    description = "SSH restringido a IP de administracion"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
@@ -76,7 +82,7 @@ resource "aws_security_group" "swarm_sg" {
   }
 
   ingress {
-    description = "Microservicios (8081-8084)"
+    description = "Microservicios (8081-8084) para integracion HTTP_PROXY con API Gateway"
     from_port   = 8081
     to_port     = 8084
     protocol    = "tcp"
@@ -170,11 +176,11 @@ resource "aws_instance" "swarm_worker" {
 }
 
 # ==============================================================================
-# AMAZON SQS + AWS LAMBDA + AMAZON API GATEWAY: Flujo asíncrono y entrada HTTP
+# AMAZON SQS + AWS LAMBDA + AMAZON API GATEWAY: Flujo asÃ­ncrono y entrada HTTP
 # ==============================================================================
 resource "aws_sqs_queue" "solicitudes_dlq" {
   name                      = "solicitudes-eventos-dlq"
-  message_retention_seconds = 1209600 # 14 días
+  message_retention_seconds = 1209600 # 14 dÃ­as
 }
 
 resource "aws_sqs_queue" "solicitudes_queue" {
@@ -209,12 +215,6 @@ resource "aws_lambda_function" "procesador_eventos" {
   source_code_hash = data.archive_file.lambda_zip.output_base64sha256
 }
 
-#resource "aws_lambda_event_source_mapping" "sqs_trigger" {
-  #event_source_arn = aws_sqs_queue.solicitudes_queue.arn
-  #function_name    = aws_lambda_function.procesador_eventos.arn
-  #batch_size       = 5
-#}
-
 resource "aws_apigatewayv2_api" "api_entrada" {
   name          = "solicitudes-api-gateway"
   protocol_type = "HTTP"
@@ -245,10 +245,4 @@ resource "aws_lambda_permission" "apigw_invoke" {
   function_name = aws_lambda_function.procesador_eventos.function_name
   principal     = "apigateway.amazonaws.com"
   source_arn    = "${aws_apigatewayv2_api.api_entrada.execution_arn}/*/*"
-}
-
-variable "admin_cidr" {
-  description = "Rango CIDR autorizado para administración por SSH (ej. tu IP pública /32)"
-  type        = string
-  default     = "0.0.0.0/0"
 }
